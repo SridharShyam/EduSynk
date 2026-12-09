@@ -1,37 +1,59 @@
-from fastapi import APIRouter, HTTPException, Depends
-from app.db.mongodb import get_database
-from app.utils.bson_util import fix_id
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from app.core.security import get_current_user
-from typing import Optional
+from app.repositories.base_repository import users_repo
 
 router = APIRouter()
 
+
+class UserUpdateSchema(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=100)
+    bio: Optional[str] = Field(None, max_length=500)
+    university: Optional[str] = Field(None, max_length=120)
+    major: Optional[str] = Field(None, max_length=120)
+    availability: Optional[str] = Field(None, max_length=80)
+    learningFormat: Optional[str] = Field(None, max_length=40)
+    preferredFormat: Optional[str] = Field(None, max_length=40)
+    hourlyRate: Optional[int] = Field(None, ge=0, le=200)
+    skillsToTeach: Optional[List[dict]] = None
+    skillsToLearn: Optional[List[dict]] = None
+    teachSkills: Optional[List[dict]] = None
+    learnSkills: Optional[List[dict]] = None
+
+
 @router.get("")
 async def get_users():
-    db = get_database()
-    users = await db.users.find({}, {"password": 0}).to_list(length=100)
-    return {"success": True, "results": len(users), "data": fix_id(users)}
+    users = await users_repo.find_many()
+    return {"success": True, "results": len(users), "data": users}
+
 
 @router.get("/{user_id}")
 async def get_user_by_id(user_id: str):
-    db = get_database()
-    user = await db.users.find_one({"$or": [{"userId": user_id}, {"id": user_id}]}, {"password": 0})
-    if not user:
-        raise HTTPException(status_code=404, detail="Student user not found.")
-    return {"success": True, "data": fix_id(user)}
+    user = await users_repo.get_by_key_or_404(user_id, not_found_detail="Student user not found.")
+    return {"success": True, "data": user}
+
 
 @router.put("/{user_id}")
-async def update_user(user_id: str, payload: dict, current_user: dict = Depends(get_current_user)):
-    db = get_database()
-    payload.pop("_id", None)
-    payload.pop("password", None)
-    
-    result = await db.users.update_one(
-        {"$or": [{"userId": user_id}, {"id": user_id}]},
-        {"$set": payload}
+async def update_user(
+    user_id: str,
+    payload: UserUpdateSchema,
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user.get("userId") != user_id and current_user.get("role") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only update your own profile.",
+        )
+
+    updates = payload.model_dump(exclude_none=True)
+    if not updates:
+        user = await users_repo.get_by_key_or_404(user_id, not_found_detail="Student not found.")
+        return {"success": True, "data": user}
+
+    updated = await users_repo.update_by_key(
+        user_id,
+        {"$set": updates},
+        not_found_detail="Student not found.",
     )
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Student not found.")
-        
-    updated_user = await db.users.find_one({"$or": [{"userId": user_id}, {"id": user_id}]}, {"password": 0})
-    return {"success": True, "data": fix_id(updated_user)}
+    return {"success": True, "data": updated}

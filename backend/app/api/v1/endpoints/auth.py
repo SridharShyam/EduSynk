@@ -1,52 +1,69 @@
 from fastapi import APIRouter, HTTPException, Depends, status
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
+from urllib.parse import quote
+import uuid
 from app.db.mongodb import get_database
 from app.core.security import get_password_hash, verify_password, create_access_token, get_current_user
 from app.utils.bson_util import fix_id
 
 router = APIRouter()
 
+
 class RegisterSchema(BaseModel):
-    name: str
+    name: str = Field(..., min_length=2, max_length=100)
     email: EmailStr
-    password: str
-    university: Optional[str] = "Global University"
-    major: Optional[str] = "Computer Science"
+    password: str = Field(..., min_length=8, max_length=128)
+    university: Optional[str] = Field("Global University", max_length=120)
+    major: Optional[str] = Field("Computer Science", max_length=120)
+
 
 class LoginSchema(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=1, max_length=128)
 
-@router.post("/register")
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterSchema):
     db = get_database()
-    existing_user = await db.users.find_one({"email": payload.email.lower()})
+    normalized_email = payload.email.strip().lower()
+    existing_user = await db.users.find_one({"email": normalized_email})
     if existing_user:
         raise HTTPException(status_code=400, detail="User with this email already exists.")
-        
+
+    clean_name = payload.name.strip()
+    email_prefix = normalized_email.split("@")[0][:24]
+    unique_suffix = uuid.uuid4().hex[:8]
     hashed_pwd = get_password_hash(payload.password)
+
     user_doc = {
-        "userId": f"std_{payload.email.split('@')[0]}",
-        "name": payload.name,
-        "email": payload.email.lower(),
+        "userId": f"std_{email_prefix}_{unique_suffix}",
+        "name": clean_name,
+        "email": normalized_email,
         "password": hashed_pwd,
         "role": "student",
-        "university": payload.university,
-        "major": payload.major,
-        "avatar": f"https://api.dicebear.com/7.x/avataaars/svg?seed={payload.name}",
-        "reputationScore": 95,
-        "skillsToTeach": ["Python", "JavaScript"],
-        "skillsToLearn": ["UI/UX Design", "React"],
-        "learningFormat": "Online",
+        "university": (payload.university or "Global University").strip(),
+        "major": (payload.major or "Computer Science").strip(),
+        "avatar": "",
+        "reputationScore": 0,
+        "verifiedBadge": "",
+        "completedExchangesCount": 0,
+        "endorsements": {},
+        "traitCounts": {},
+        "skillsToTeach": [],
+        "skillsToLearn": [],
+        "teachSkills": [],
+        "learnSkills": [],
+        "learningFormat": "Online Live Sessions",
+        "preferredFormat": "Online Live Sessions",
         "availability": "Flexible"
     }
-    
+
     res = await db.users.insert_one(user_doc)
     user_doc["_id"] = str(res.inserted_id)
     user_doc["id"] = str(res.inserted_id)
     user_doc.pop("password", None)
-    
+
     token = create_access_token({"userId": user_doc["userId"], "email": user_doc["email"], "role": user_doc["role"]})
     return {
         "success": True,

@@ -1,4 +1,5 @@
-const API_BASE_URL = 'http://localhost:5000/api/v1';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+const DEFAULT_TIMEOUT_MS = 10000;
 
 class ApiClient {
   static getAuthHeader() {
@@ -11,11 +12,15 @@ class ApiClient {
   }
 
   static async request(endpoint, options = {}) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs || DEFAULT_TIMEOUT_MS);
+
     try {
       const url = `${API_BASE_URL}${endpoint}`;
       const headers = this.getAuthHeader();
       const config = {
         ...options,
+        signal: controller.signal,
         headers: {
           ...headers,
           ...(options.headers || {})
@@ -23,16 +28,31 @@ class ApiClient {
       };
 
       const response = await fetch(url, config);
-      const json = await response.json();
+      const text = await response.text();
+      let json = {};
+      if (text) {
+        try {
+          json = JSON.parse(text);
+        } catch {
+          json = { detail: text };
+        }
+      }
 
       if (!response.ok) {
-        throw new Error(json.message || `HTTP error ${response.status}`);
+        const errorMessage =
+          (typeof json.detail === 'string' ? json.detail : json.detail?.[0]?.msg) ||
+          json.message ||
+          `HTTP error ${response.status}`;
+        throw new Error(errorMessage);
       }
 
       return json.data;
     } catch (err) {
-      console.warn(`[API Client Warning] Endpoint ${endpoint} request failed: ${err.message}. Using reactive local state fallback.`);
-      throw err;
+      const reason = err.name === 'AbortError' ? 'Request timed out' : err.message;
+      console.warn(`[API Client Warning] Endpoint ${endpoint} request failed: ${reason}. Using reactive local state fallback.`);
+      throw new Error(reason);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -157,6 +177,25 @@ class ApiClient {
 
   static async getSafetyReports(activeUserId) {
     return await this.request('/reports', { method: 'GET' }, activeUserId);
+  }
+
+  // Billing & Escrow APIs
+  static async getBillingHistory() {
+    return await this.request('/billing/history', { method: 'GET' });
+  }
+
+  static async createCheckoutSession(payload, idempotencyKey) {
+    return await this.request('/billing/checkout-session', {
+      method: 'POST',
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async releaseEscrow(paymentId) {
+    return await this.request(`/billing/escrow/${paymentId}/release`, {
+      method: 'POST'
+    });
   }
 }
 

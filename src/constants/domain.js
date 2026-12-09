@@ -46,3 +46,12 @@ export const AVAILABILITY_OPTIONS = [
   'Flexible Schedule',
   'Study Breaks (Lunch/Free Hours)'
 ];
+
+// Peer Recognition Trait Tags
+export const PEER_TRAIT_OPTIONS = [
+  'Clear Explanations',
+  'Punctual',
+  'Hands-On Examples',
+  'Well-Prepared Learner',
+  'Patient Reviewer'
+];

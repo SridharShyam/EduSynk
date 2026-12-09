@@ -8,14 +8,12 @@ router = APIRouter()
 class AIChatSchema(BaseModel):
     message: str
     userContext: Optional[Dict[str, Any]] = None
-    language: Optional[str] = 'en'
 
 @router.post("/chat")
 async def chat_with_ai(payload: AIChatSchema):
     result = await AIService.get_chat_response(
         user_message=payload.message,
-        user_context=payload.userContext or {},
-        language=payload.language or 'en'
+        user_context=payload.userContext or {}
     )
     return {
         "success": True,

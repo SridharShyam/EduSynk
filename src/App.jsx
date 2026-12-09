@@ -1,22 +1,59 @@
-import React from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { useApp } from './context/AppContext';
-import { Navbar } from './components/Navbar';
-import { Dashboard } from './components/Dashboard';
-import { SkillCatalog } from './components/SkillCatalog';
-import { StudentFinder } from './components/StudentFinder';
-import { MatchEngineView } from './components/MatchEngineView';
-import { ExchangeManager } from './components/ExchangeManager';
-import { ExchangeWorkspace } from './components/ExchangeWorkspace';
-import { ProfileView } from './components/ProfileView';
-import { AdminPanel } from './components/AdminPanel';
-import { ToastContainer } from './components/ToastContainer';
-import { MobileBottomNav } from './components/MobileBottomNav';
-import { AIChatWidget } from './components/AIChatWidget';
-import { Zap, Heart } from 'lucide-react';
+import { Sidebar } from './components/layout/Sidebar';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
+import { ToastContainer } from './components/common/ToastContainer';
+import { LegalModal } from './components/common/LegalModal';
+import { Dashboard } from './pages/DashboardPage';
+import { LandingPage } from './pages/LandingPage';
+import { AuthPage } from './pages/AuthPage';
+
+// Code-split secondary views for faster initial load
+const SkillCatalog = lazy(() => import('./pages/SkillCatalogPage').then((m) => ({ default: m.SkillCatalog })));
+const StudentFinder = lazy(() => import('./pages/StudentFinderPage').then((m) => ({ default: m.StudentFinder })));
+const MatchEngineView = lazy(() => import('./pages/SynergyEnginePage').then((m) => ({ default: m.MatchEngineView })));
+const ExchangeManager = lazy(() => import('./pages/ExchangesPage').then((m) => ({ default: m.ExchangeManager })));
+const ExchangeWorkspace = lazy(() => import('./pages/ExchangeWorkspacePage').then((m) => ({ default: m.ExchangeWorkspace })));
+const ProfileView = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const BillingView = lazy(() => import('./pages/BillingPage').then((m) => ({ default: m.BillingPage })));
+const AdminPanel = lazy(() => import('./pages/AdminModerationPage').then((m) => ({ default: m.AdminPanel })));
+
+const PageSkeleton = () => (
+  <div className="page-stack" aria-busy="true" aria-label="Loading view">
+    <div className="skeleton" style={{ height: 56, width: '100%' }} />
+    <div className="grid-2">
+      <div className="skeleton" style={{ height: 150 }} />
+      <div className="skeleton" style={{ height: 150 }} />
+    </div>
+  </div>
+);
 
 export const AppContent = () => {
-  const { activeTab, activeExchangeId } = useApp();
-  const [isAiChatOpen, setIsAiChatOpen] = React.useState(false);
+  const { isAuthenticated, currentUser, activeTab, activeExchangeId } = useApp();
+  const [publicView, setPublicView] = useState('landing');
+  const [authMode, setAuthMode] = useState('login');
+  const [legalModalType, setLegalModalType] = useState(null);
+
+  const openAuth = (mode) => {
+    setAuthMode(mode);
+    setPublicView('auth');
+  };
+
+  if (!isAuthenticated || !currentUser) {
+    return (
+      <>
+        {publicView === 'auth' ? (
+          <AuthPage initialMode={authMode} onBack={() => setPublicView('landing')} />
+        ) : (
+          <LandingPage
+            onGetStarted={() => openAuth('register')}
+            onSignIn={() => openAuth('login')}
+          />
+        )}
+        <ToastContainer />
+      </>
+    );
+  }
 
   const renderActiveTab = () => {
     if (activeExchangeId && activeTab === 'exchanges') {
@@ -36,6 +73,8 @@ export const AppContent = () => {
         return <ExchangeManager />;
       case 'profile':
         return <ProfileView />;
+      case 'billing':
+        return <BillingView />;
       case 'admin':
         return <AdminPanel />;
       default:
@@ -44,29 +83,44 @@ export const AppContent = () => {
   };
 
   return (
-    <div className="app-container">
-      <Navbar />
-      <main className="main-content">
-        {renderActiveTab()}
-      </main>
+    <div className="app-shell">
+      <Sidebar />
+
+      <div className="workspace-main">
+        <main className="main-content">
+          <Suspense fallback={<PageSkeleton />}>
+            {renderActiveTab()}
+          </Suspense>
+        </main>
+
+        <footer style={{ borderTop: '1px solid var(--border-color)', padding: '14px 24px', background: 'var(--bg-secondary)', marginTop: 'auto' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            <span>
+              <strong style={{ color: 'var(--text-primary)' }}>EduSynk</strong>: Peer-to-Peer Student Skill Exchange
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <button
+                type="button"
+                onClick={() => setLegalModalType('terms')}
+                style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', textDecoration: 'underline', textUnderlineOffset: 3 }}
+              >
+                Terms of Service
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModalType('privacy')}
+                style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', textDecoration: 'underline', textUnderlineOffset: 3 }}
+              >
+                Privacy Policy
+              </button>
+            </div>
+          </div>
+        </footer>
+      </div>
+
       <ToastContainer />
-      <AIChatWidget isOpen={isAiChatOpen} setIsOpen={setIsAiChatOpen} />
-      <MobileBottomNav onOpenAiChat={() => setIsAiChatOpen(true)} />
-
-      {/* Modern Footer */}
-      <footer style={{ borderTop: '1px solid var(--border-color)', padding: '24px 20px', background: 'var(--bg-secondary)', marginTop: 'auto' }}>
-        <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Zap size={16} color="var(--accent-primary)" />
-            <strong style={{ color: 'var(--text-primary)' }}>SkillNexus</strong> — Peer-to-Peer Student Skill Exchange Platform
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            Designed for genuine peer learning & reciprocal growth
-          </div>
-        </div>
-      </footer>
+      <MobileBottomNav />
+      <LegalModal type={legalModalType} onClose={() => setLegalModalType(null)} />
     </div>
   );
 };
-

@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useApp } from '../context/AppContext';
-import { Bot, X, Send, Sparkles, RefreshCw } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { Bot, X, Send, RefreshCw } from 'lucide-react';
 
 export const AIChatWidget = ({ isOpen, setIsOpen }) => {
-  const { currentUser, t } = useApp();
+  const { currentUser } = useApp();
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
@@ -60,7 +60,7 @@ export const AIChatWidget = ({ isOpen, setIsOpen }) => {
       });
 
       const data = await res.json();
-      const replyText = data.reply || data.data?.reply || data.message || t('ai_offline');
+      const replyText = data.reply || data.data?.reply || data.message || 'EduSynk AI Assistant is temporarily offline; you can continue using the platform normally.';
 
       setMessages(prev => [
         ...prev,
@@ -77,7 +77,7 @@ export const AIChatWidget = ({ isOpen, setIsOpen }) => {
         {
           id: `ai-err-${Date.now()}`,
           sender: 'ai',
-          text: t('ai_offline')
+          text: 'EduSynk AI Assistant is temporarily offline; you can continue using the platform normally.'
         }
       ]);
     } finally {
@@ -102,7 +102,7 @@ export const AIChatWidget = ({ isOpen, setIsOpen }) => {
         <button
           className="ai-chat-floating-btn"
           onClick={() => setIsOpen(true)}
-          title={t('btn_ask_ai')}
+          title="Ask AI Assistant"
         >
           <Bot size={24} />
           <span className="ai-btn-pulse" />
@@ -118,9 +118,9 @@ export const AIChatWidget = ({ isOpen, setIsOpen }) => {
                 <Bot size={20} />
               </div>
               <div>
-                <h4 className="ai-header-title">{t('ai_title')}</h4>
+                <h4 className="ai-header-title">EduSynk AI Learning Assistant</h4>
                 <p className="ai-header-status">
-                  <span className="status-dot online" /> {t('ai_subtitle')}
+                  <span className="status-dot online" /> Your intelligent guide for peer exchange &amp; skill roadmaps
                 </p>
               </div>
             </div>
@@ -143,7 +143,7 @@ export const AIChatWidget = ({ isOpen, setIsOpen }) => {
               >
                 {msg.sender === 'ai' && (
                   <div className="ai-msg-avatar">
-                    <Sparkles size={14} />
+                    <Bot size={14} />
                   </div>
                 )}
                 <div className="ai-msg-content">{msg.text}</div>
@@ -170,14 +170,14 @@ export const AIChatWidget = ({ isOpen, setIsOpen }) => {
             <div className="ai-suggestions-container">
               <p className="suggestions-label">Suggested Questions:</p>
               <div className="suggestions-chips">
-                <button className="chip-btn" onClick={() => handleSend(t('ai_suggested_1'))}>
-                  {t('ai_suggested_1')}
+                <button className="chip-btn" onClick={() => handleSend('How does EduSynk matching work?')}>
+                  How does EduSynk matching work?
                 </button>
-                <button className="chip-btn" onClick={() => handleSend(t('ai_suggested_2'))}>
-                  {t('ai_suggested_2')}
+                <button className="chip-btn" onClick={() => handleSend('I know Python and want to learn UI design, what should I do?')}>
+                  I know Python and want to learn UI design, what should I do?
                 </button>
-                <button className="chip-btn" onClick={() => handleSend(t('ai_suggested_3'))}>
-                  {t('ai_suggested_3')}
+                <button className="chip-btn" onClick={() => handleSend('Find Python tutors for me')}>
+                  Find Python tutors for me
                 </button>
               </div>
             </div>
@@ -194,7 +194,7 @@ export const AIChatWidget = ({ isOpen, setIsOpen }) => {
             <input
               type="text"
               className="ai-chat-input"
-              placeholder={t('ai_placeholder')}
+              placeholder="Ask anything (e.g. How to learn Python?)..."
               value={input}
               onChange={(e) => setInput(e.target.value)}
               disabled={isLoading}

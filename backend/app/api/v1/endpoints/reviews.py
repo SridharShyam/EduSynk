@@ -1,42 +1,41 @@
 from datetime import datetime, timezone
+from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from typing import Optional
-from app.db.mongodb import get_database
-from app.utils.bson_util import fix_id
+from app.repositories.base_repository import reviews_repo, users_repo
 
 router = APIRouter()
 
+
 class CreateReviewSchema(BaseModel):
-    exchangeId: str
-    reviewerId: str
-    revieweeId: str
+    exchangeId: str = Field(..., min_length=1, max_length=80)
+    reviewerId: str = Field(..., min_length=1, max_length=80)
+    revieweeId: str = Field(..., min_length=1, max_length=80)
     rating: int = Field(..., ge=1, le=5)
-    comment: str
+    comment: str = Field(..., min_length=1, max_length=1000)
+    endorsedSkillId: Optional[str] = Field(None, max_length=80)
+    traits: Optional[list[str]] = None
+
 
 @router.get("")
 async def get_reviews(revieweeId: Optional[str] = None):
-    db = get_database()
-    query = {}
-    if revieweeId:
-        query["revieweeId"] = revieweeId
-        
-    reviews = await db.reviews.find(query).to_list(length=100)
-    return {"success": True, "results": len(reviews), "data": fix_id(reviews)}
+    query = {"revieweeId": revieweeId} if revieweeId else None
+    reviews = await reviews_repo.find_many(query)
+    return {"success": True, "results": len(reviews), "data": reviews}
+
 
 @router.post("")
 async def create_review(payload: CreateReviewSchema):
-    db = get_database()
     if payload.reviewerId == payload.revieweeId:
         raise HTTPException(status_code=400, detail="Cannot review yourself.")
-        
-    existing = await db.reviews.find_one({
+
+    existing = await reviews_repo.find_one({
         "exchangeId": payload.exchangeId,
-        "reviewerId": payload.reviewerId
+        "reviewerId": payload.reviewerId,
     })
     if existing:
         raise HTTPException(status_code=400, detail="You have already submitted a review for this skill exchange.")
-        
+
     review_doc = {
         "reviewId": f"rev_{int(datetime.now(timezone.utc).timestamp())}",
         "exchangeId": payload.exchangeId,
@@ -44,17 +43,28 @@ async def create_review(payload: CreateReviewSchema):
         "revieweeId": payload.revieweeId,
         "rating": payload.rating,
         "comment": payload.comment,
-        "createdAt": datetime.now(timezone.utc).isoformat()
+        "endorsedSkillId": payload.endorsedSkillId,
+        "traits": payload.traits or [],
+        "createdAt": datetime.now(timezone.utc).isoformat(),
     }
-    
-    res = await db.reviews.insert_one(review_doc)
-    review_doc["_id"] = str(res.inserted_id)
-    review_doc["id"] = str(res.inserted_id)
-    
-    # Increment reviewee reputation
-    await db.users.update_one(
-        {"$or": [{"userId": payload.revieweeId}, {"id": payload.revieweeId}]},
-        {"$inc": {"reputationScore": payload.rating}}
-    )
-    
-    return {"success": True, "data": fix_id(review_doc)}
+    created = await reviews_repo.insert(review_doc)
+
+    # Recompute normalized 0-100 reputation score from all reviews for this reviewee
+    all_reviews = await reviews_repo.find_many({"revieweeId": payload.revieweeId})
+    if all_reviews:
+        avg_rating = sum(r.get("rating", 0) for r in all_reviews) / len(all_reviews)
+        normalized_rep = min(100, round((avg_rating / 5) * 100))
+        inc_ops = {}
+        if payload.endorsedSkillId:
+            inc_ops[f"endorsements.{payload.endorsedSkillId}"] = 1
+        for trait in (payload.traits or []):
+            safe_trait = trait.replace(".", "_")
+            inc_ops[f"traitCounts.{safe_trait}"] = 1
+
+        update_ops = {"$set": {"reputationScore": normalized_rep}}
+        if inc_ops:
+            update_ops["$inc"] = inc_ops
+        if await users_repo.find_by_key(payload.revieweeId):
+            await users_repo.update_by_key(payload.revieweeId, update_ops)
+
+    return {"success": True, "data": created}
