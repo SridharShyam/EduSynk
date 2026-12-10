@@ -1,0 +1,59 @@
+services:
+  - type: web
+    name: edusynk-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: DB_NAME
+        value: WEBCRAFT
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_LLM_API_KEY
+        sync: false
+      - key: AI_MODEL
+        value: meta/llama-3.1-70b-instruct
+      - key: AI_API_ENDPOINT
+        value: https://integrate.api.nvidia.com/v1/chat/completions
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PLATFORM_FEE_BPS
+        value: "1000"
+      - key: PRO_MONTHLY_PRICE_CENTS
+        value: "500"
+      - key: REPUTATION_INITIAL_SCORE
+        value: "0"
+      - key: SYNERGY_SEMANTIC_RECIPROCAL_POINTS
+        sync: false
+      - key: SYNERGY_SEMANTIC_PARTIAL_POINTS
+        sync: false
+      - key: SYNERGY_SEMANTIC_BASE_POINTS
+        sync: false
+      - key: SYNERGY_COSINE_RECIPROCAL_THRESHOLD
+        sync: false
+      - key: SYNERGY_COSINE_PARTIAL_THRESHOLD
+        sync: false
+      - key: SYNERGY_SCHEDULE_MATCH_POINTS
+        sync: false
+      - key: SYNERGY_SCHEDULE_PARTIAL_POINTS
+        sync: false
+      - key: SYNERGY_FORMAT_MATCH_POINTS
+        sync: false
+      - key: SYNERGY_FORMAT_PARTIAL_POINTS
+        sync: false
+      - key: SYNERGY_TRUST_MAX_POINTS
+        sync: false
+      - key: SYNERGY_TRUST_HIGH_THRESHOLD
+        sync: false
+      - key: SYNERGY_SKILL_SYNONYMS_JSON
+        sync: false

@@ -50,7 +50,8 @@ export const AIChatWidget = ({ isOpen, setIsOpen }) => {
         reputationScore: currentUser.reputationScore || 95
       };
 
-      const res = await fetch('http://localhost:5000/api/v1/ai/chat', {
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+      const res = await fetch(`${apiBase}/ai/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -17,12 +17,12 @@ class Settings(BaseSettings):
     VERSION: str = "2.0.0"
     API_V1_STR: str = "/api/v1"
 
-    PORT: int = int(os.getenv("PORT", 5000))
-    MONGO_URI: str = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017/WEBCRAFT")
-    DB_NAME: str = "WEBCRAFT"
+    PORT: int = int(os.getenv("PORT") or 5000)
+    MONGO_URI: str = os.getenv("MONGO_URI") or os.getenv("MONGODB_URI") or "mongodb://127.0.0.1:27017/WEBCRAFT"
+    DB_NAME: str = os.getenv("DB_NAME", "WEBCRAFT")
 
     ALLOWED_ORIGINS: List[str] = [
-        origin.strip()
+        origin.strip().rstrip("/")
         for origin in os.getenv(
             "ALLOWED_ORIGINS",
             "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
@@ -49,18 +49,18 @@ class Settings(BaseSettings):
     PRO_MONTHLY_PRICE_CENTS: int = int(os.getenv("PRO_MONTHLY_PRICE_CENTS", 500))  # $5.00/mo
 
     # Synergy Matching Formula Parameters & Weights (externalized via .env)
-    SYNERGY_SEMANTIC_RECIPROCAL_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_RECIPROCAL_POINTS", 50))
-    SYNERGY_SEMANTIC_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_PARTIAL_POINTS", 30))
-    SYNERGY_SEMANTIC_BASE_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_BASE_POINTS", 15))
-    SYNERGY_COSINE_RECIPROCAL_THRESHOLD: float = float(os.getenv("SYNERGY_COSINE_RECIPROCAL_THRESHOLD", 0.3))
-    SYNERGY_COSINE_PARTIAL_THRESHOLD: float = float(os.getenv("SYNERGY_COSINE_PARTIAL_THRESHOLD", 0.2))
-    SYNERGY_SCHEDULE_MATCH_POINTS: int = int(os.getenv("SYNERGY_SCHEDULE_MATCH_POINTS", 20))
-    SYNERGY_SCHEDULE_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_SCHEDULE_PARTIAL_POINTS", 12))
-    SYNERGY_FORMAT_MATCH_POINTS: int = int(os.getenv("SYNERGY_FORMAT_MATCH_POINTS", 15))
-    SYNERGY_FORMAT_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_FORMAT_PARTIAL_POINTS", 10))
-    SYNERGY_TRUST_MAX_POINTS: int = int(os.getenv("SYNERGY_TRUST_MAX_POINTS", 15))
-    SYNERGY_TRUST_HIGH_THRESHOLD: int = int(os.getenv("SYNERGY_TRUST_HIGH_THRESHOLD", 13))
-    REPUTATION_INITIAL_SCORE: int = int(os.getenv("REPUTATION_INITIAL_SCORE", 0))
+    SYNERGY_SEMANTIC_RECIPROCAL_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_RECIPROCAL_POINTS") or 0)
+    SYNERGY_SEMANTIC_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_PARTIAL_POINTS") or 0)
+    SYNERGY_SEMANTIC_BASE_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_BASE_POINTS") or 0)
+    SYNERGY_COSINE_RECIPROCAL_THRESHOLD: float = float(os.getenv("SYNERGY_COSINE_RECIPROCAL_THRESHOLD") or 0.0)
+    SYNERGY_COSINE_PARTIAL_THRESHOLD: float = float(os.getenv("SYNERGY_COSINE_PARTIAL_THRESHOLD") or 0.0)
+    SYNERGY_SCHEDULE_MATCH_POINTS: int = int(os.getenv("SYNERGY_SCHEDULE_MATCH_POINTS") or 0)
+    SYNERGY_SCHEDULE_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_SCHEDULE_PARTIAL_POINTS") or 0)
+    SYNERGY_FORMAT_MATCH_POINTS: int = int(os.getenv("SYNERGY_FORMAT_MATCH_POINTS") or 0)
+    SYNERGY_FORMAT_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_FORMAT_PARTIAL_POINTS") or 0)
+    SYNERGY_TRUST_MAX_POINTS: int = int(os.getenv("SYNERGY_TRUST_MAX_POINTS") or 0)
+    SYNERGY_TRUST_HIGH_THRESHOLD: int = int(os.getenv("SYNERGY_TRUST_HIGH_THRESHOLD") or 0)
+    REPUTATION_INITIAL_SCORE: int = int(os.getenv("REPUTATION_INITIAL_SCORE") or 0)
 
     @property
     def SYNERGY_SKILL_SYNONYMS(self) -> Dict[str, Set[str]]:
