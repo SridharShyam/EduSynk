@@ -4,6 +4,7 @@ from typing import Optional
 from urllib.parse import quote
 import uuid
 from app.db.mongodb import get_database
+from app.core.config import settings
 from app.core.security import get_password_hash, verify_password, create_access_token, get_current_user
 from app.utils.bson_util import fix_id
 
@@ -45,7 +46,7 @@ async def register(payload: RegisterSchema):
         "university": (payload.university or "Global University").strip(),
         "major": (payload.major or "Computer Science").strip(),
         "avatar": "",
-        "reputationScore": 0,
+        "reputationScore": settings.REPUTATION_INITIAL_SCORE,
         "verifiedBadge": "",
         "completedExchangesCount": 0,
         "endorsements": {},

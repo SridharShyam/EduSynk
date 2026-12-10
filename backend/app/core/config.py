@@ -1,6 +1,7 @@
 import os
+import json
 import logging
-from typing import List
+from typing import Dict, List, Set
 from pydantic_settings import BaseSettings
 from dotenv import load_dotenv
 
@@ -46,6 +47,31 @@ class Settings(BaseSettings):
     STRIPE_WEBHOOK_SECRET: str = os.getenv("STRIPE_WEBHOOK_SECRET", "")
     PLATFORM_FEE_BPS: int = int(os.getenv("PLATFORM_FEE_BPS", 1000))  # 10.00% platform fee
     PRO_MONTHLY_PRICE_CENTS: int = int(os.getenv("PRO_MONTHLY_PRICE_CENTS", 500))  # $5.00/mo
+
+    # Synergy Matching Formula Parameters & Weights (externalized via .env)
+    SYNERGY_SEMANTIC_RECIPROCAL_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_RECIPROCAL_POINTS", 50))
+    SYNERGY_SEMANTIC_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_PARTIAL_POINTS", 30))
+    SYNERGY_SEMANTIC_BASE_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_BASE_POINTS", 15))
+    SYNERGY_COSINE_RECIPROCAL_THRESHOLD: float = float(os.getenv("SYNERGY_COSINE_RECIPROCAL_THRESHOLD", 0.3))
+    SYNERGY_COSINE_PARTIAL_THRESHOLD: float = float(os.getenv("SYNERGY_COSINE_PARTIAL_THRESHOLD", 0.2))
+    SYNERGY_SCHEDULE_MATCH_POINTS: int = int(os.getenv("SYNERGY_SCHEDULE_MATCH_POINTS", 20))
+    SYNERGY_SCHEDULE_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_SCHEDULE_PARTIAL_POINTS", 12))
+    SYNERGY_FORMAT_MATCH_POINTS: int = int(os.getenv("SYNERGY_FORMAT_MATCH_POINTS", 15))
+    SYNERGY_FORMAT_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_FORMAT_PARTIAL_POINTS", 10))
+    SYNERGY_TRUST_MAX_POINTS: int = int(os.getenv("SYNERGY_TRUST_MAX_POINTS", 15))
+    SYNERGY_TRUST_HIGH_THRESHOLD: int = int(os.getenv("SYNERGY_TRUST_HIGH_THRESHOLD", 13))
+    REPUTATION_INITIAL_SCORE: int = int(os.getenv("REPUTATION_INITIAL_SCORE", 0))
+
+    @property
+    def SYNERGY_SKILL_SYNONYMS(self) -> Dict[str, Set[str]]:
+        raw = os.getenv("SYNERGY_SKILL_SYNONYMS_JSON", "")
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                return {k.lower(): set(v) for k, v in parsed.items() if isinstance(v, list)}
+            except Exception:
+                logger.warning("Invalid SYNERGY_SKILL_SYNONYMS_JSON in .env; using empty synonym map.")
+        return {}
 
 
 settings = Settings()
