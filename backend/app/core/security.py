@@ -23,6 +23,15 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET, algorithm=settings.ALGORITHM)
     return encoded_jwt
 
+def decode_access_token(token: str) -> Optional[dict]:
+    if not token:
+        return None
+    try:
+        return jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+
+
 async def get_current_user(
     authorization: Optional[str] = Header(None)
 ) -> dict:
@@ -30,22 +39,15 @@ async def get_current_user(
     token = None
     if authorization and authorization.startswith("Bearer "):
         token = authorization.split(" ")[1]
-        
-    if not token:
+
+    payload = decode_access_token(token) if token else None
+    if not payload:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication token required.",
+            detail="Invalid or missing authentication token.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-        
-    try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.ALGORITHM])
-        return payload
-    except jwt.PyJWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token."
-        )
+    return payload
 
 def require_admin(current_user: dict = Depends(get_current_user)):
     if current_user.get("role") != "admin":

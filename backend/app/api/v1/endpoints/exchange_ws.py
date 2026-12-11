@@ -1,6 +1,8 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, status
-from typing import Dict, List
+from typing import Dict, List, Optional
 import json
+from app.core.security import decode_access_token
+from app.db.mongodb import get_database
 
 router = APIRouter()
 
@@ -47,13 +49,37 @@ manager = ConnectionManager()
 async def exchange_websocket(
     websocket: WebSocket,
     exchange_id: str,
-    user_id: str = Query("anonymous", max_length=64)
+    token: Optional[str] = Query(None),
 ):
     if not exchange_id or len(exchange_id) > 64:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
-    safe_user_id = user_id.strip()[:64] or "anonymous"
+    raw_token = token
+    if not raw_token:
+        auth_header = websocket.headers.get("authorization", "")
+        if auth_header.startswith("Bearer "):
+            raw_token = auth_header.split(" ", 1)[1]
+
+    payload = decode_access_token(raw_token or "")
+    if not payload or not payload.get("userId"):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    safe_user_id = str(payload["userId"]).strip()[:64]
+    db = get_database()
+    if db is not None:
+        exchange_doc = await db.exchanges.find_one(
+            {"$or": [{"exchangeId": exchange_id}, {"id": exchange_id}]}
+        )
+        is_participant = bool(
+            exchange_doc
+            and safe_user_id in (exchange_doc.get("requesterId"), exchange_doc.get("recipientId"))
+        )
+        if not is_participant and payload.get("role") != "admin":
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
     await manager.connect(exchange_id, websocket)
     try:
         # Notify room of peer joining

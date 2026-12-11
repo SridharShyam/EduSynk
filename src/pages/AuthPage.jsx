@@ -1,28 +1,33 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import ApiClient from '../services/apiClient';
 import { AVAILABILITY_OPTIONS, LEARNING_FORMATS } from '../constants/domain';
-import { ArrowLeft, LogIn, UserPlus, AlertCircle, Zap } from 'lucide-react';
+import { ArrowLeft, LogIn, UserPlus, AlertCircle, CheckCircle, KeyRound, Zap } from 'lucide-react';
 
 export const AuthPage = ({ initialMode = 'login', onBack }) => {
   const { login, register } = useApp();
 
-  const [isSignup, setIsSignup] = useState(initialMode === 'register');
+  const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login');
+  const isSignup = mode === 'register';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [name, setName] = useState('');
   const [university, setUniversity] = useState('');
   const [major, setMajor] = useState('');
   const [availability, setAvailability] = useState(AVAILABILITY_OPTIONS[0]);
   const [preferredFormat, setPreferredFormat] = useState(Object.values(LEARNING_FORMATS)[0]);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     setLoading(true);
     try {
-      if (isSignup) {
+      if (mode === 'register') {
         if (password.length < 8) {
           throw new Error('Password must be at least 8 characters long.');
         }
@@ -35,6 +40,19 @@ export const AuthPage = ({ initialMode = 'login', onBack }) => {
           availability,
           preferredFormat
         });
+      } else if (mode === 'forgot') {
+        await ApiClient.forgotPassword(email.trim());
+        setNotice('If an account exists for that email, a reset token has been generated. Enter your token below.');
+        setMode('reset');
+      } else if (mode === 'reset') {
+        if (password.length < 8) {
+          throw new Error('New password must be at least 8 characters long.');
+        }
+        await ApiClient.resetPassword(resetToken.trim(), password);
+        setNotice('Password updated. You can now sign in with your new password.');
+        setPassword('');
+        setResetToken('');
+        setMode('login');
       } else {
         await login(email.trim(), password);
       }
@@ -74,16 +92,16 @@ export const AuthPage = ({ initialMode = 'login', onBack }) => {
           <div style={{ display: 'flex', gap: 8, marginBottom: 18, borderBottom: '1px solid var(--border-color)', paddingBottom: 12 }}>
             <button
               type="button"
-              onClick={() => { setIsSignup(false); setError(''); }}
-              className={`btn btn-sm ${!isSignup ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => { setMode('login'); setError(''); setNotice(''); }}
+              className={`btn btn-sm ${mode === 'login' ? 'btn-primary' : 'btn-ghost'}`}
               style={{ flex: 1 }}
             >
               <LogIn size={15} /> Sign In
             </button>
             <button
               type="button"
-              onClick={() => { setIsSignup(true); setError(''); }}
-              className={`btn btn-sm ${isSignup ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => { setMode('register'); setError(''); setNotice(''); }}
+              className={`btn btn-sm ${mode === 'register' ? 'btn-primary' : 'btn-ghost'}`}
               style={{ flex: 1 }}
             >
               <UserPlus size={15} /> Create Account
@@ -91,13 +109,44 @@ export const AuthPage = ({ initialMode = 'login', onBack }) => {
           </div>
 
           <h1 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: 4 }}>
-            {isSignup ? 'Create your student account' : 'Sign in to EduSynk'}
+            {mode === 'register'
+              ? 'Create your student account'
+              : mode === 'forgot'
+                ? 'Reset your password'
+                : mode === 'reset'
+                  ? 'Set a new password'
+                  : 'Sign in to EduSynk'}
           </h1>
           <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: 16 }}>
-            {isSignup
+            {mode === 'register'
               ? 'Register to set up your skills and start matching with peers.'
-              : 'Enter your university email and password to open your workspace.'}
+              : mode === 'forgot'
+                ? 'Enter your university email to generate a password reset token.'
+                : mode === 'reset'
+                  ? 'Paste your reset token and choose a new password (8+ characters).'
+                  : 'Enter your university email and password to open your workspace.'}
           </p>
+
+          {notice && (
+            <div
+              role="status"
+              style={{
+                padding: '8px 12px',
+                borderRadius: 'var(--radius-md)',
+                background: 'rgba(29, 78, 216, 0.08)',
+                border: '1px solid rgba(29, 78, 216, 0.25)',
+                color: 'var(--accent-primary)',
+                fontSize: '0.82rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: 14
+              }}
+            >
+              <CheckCircle size={15} />
+              <span>{notice}</span>
+            </div>
+          )}
 
           {error && (
             <div
@@ -194,32 +243,53 @@ export const AuthPage = ({ initialMode = 'login', onBack }) => {
               </>
             )}
 
-            <div className="input-group" style={{ marginBottom: 12 }}>
-              <label htmlFor="auth-email" className="input-label">University Email</label>
-              <input
-                id="auth-email"
-                type="email"
-                placeholder="you@university.edu"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="input-field"
-                required
-              />
-            </div>
+            {mode !== 'reset' && (
+              <div className="input-group" style={{ marginBottom: 12 }}>
+                <label htmlFor="auth-email" className="input-label">University Email</label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  placeholder="you@university.edu"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="input-field"
+                  required
+                />
+              </div>
+            )}
 
-            <div className="input-group" style={{ marginBottom: 16 }}>
-              <label htmlFor="auth-password" className="input-label">Password</label>
-              <input
-                id="auth-password"
-                type="password"
-                placeholder={isSignup ? 'Minimum 8 characters' : 'Enter your password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input-field"
-                minLength={isSignup ? 8 : 1}
-                required
-              />
-            </div>
+            {mode === 'reset' && (
+              <div className="input-group" style={{ marginBottom: 12 }}>
+                <label htmlFor="auth-reset-token" className="input-label">Reset Token</label>
+                <input
+                  id="auth-reset-token"
+                  type="text"
+                  placeholder="Paste reset token"
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  className="input-field"
+                  required
+                />
+              </div>
+            )}
+
+            {mode !== 'forgot' && (
+              <div className="input-group" style={{ marginBottom: 16 }}>
+                <label htmlFor="auth-password" className="input-label">
+                  {mode === 'reset' ? 'New Password' : 'Password'}
+                </label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  placeholder={isSignup || mode === 'reset' ? 'Minimum 8 characters' : 'Enter your password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="input-field"
+                  minLength={isSignup || mode === 'reset' ? 8 : 1}
+                  required
+                />
+              </div>
+            )}
 
             <button
               type="submit"
@@ -227,9 +297,57 @@ export const AuthPage = ({ initialMode = 'login', onBack }) => {
               disabled={loading}
               style={{ width: '100%' }}
             >
-              {isSignup ? <UserPlus size={16} /> : <LogIn size={16} />}
-              <span>{loading ? 'Please wait...' : isSignup ? 'Create Account' : 'Sign In'}</span>
+              {mode === 'register' ? (
+                <UserPlus size={16} />
+              ) : mode === 'forgot' || mode === 'reset' ? (
+                <KeyRound size={16} />
+              ) : (
+                <LogIn size={16} />
+              )}
+              <span>
+                {loading
+                  ? 'Please wait...'
+                  : mode === 'register'
+                    ? 'Create Account'
+                    : mode === 'forgot'
+                      ? 'Send Reset Instructions'
+                      : mode === 'reset'
+                        ? 'Update Password'
+                        : 'Sign In'}
+              </span>
             </button>
+
+            <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+              {mode === 'login' ? (
+                <button
+                  type="button"
+                  onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: '2px 4px', color: 'var(--text-secondary)' }}
+                >
+                  Forgot password?
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => { setMode('login'); setError(''); setNotice(''); }}
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: '2px 4px', color: 'var(--text-secondary)' }}
+                >
+                  Back to Sign In
+                </button>
+              )}
+              {mode === 'forgot' && (
+                <button
+                  type="button"
+                  onClick={() => { setMode('reset'); setError(''); setNotice(''); }}
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: '2px 4px', color: 'var(--accent-primary)' }}
+                >
+                  Have a token?
+                </button>
+              )}
+            </div>
           </form>
         </div>
       </main>

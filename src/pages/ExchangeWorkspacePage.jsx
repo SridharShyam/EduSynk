@@ -103,7 +103,9 @@ export const ExchangeWorkspace = () => {
     if (!exchange?.id || !currentId) return;
     let socket;
     try {
-      socket = new WebSocket(`${WS_BASE_URL}/ws/exchange/${encodeURIComponent(exchange.id)}?user_id=${encodeURIComponent(currentId)}`);
+      const token = localStorage.getItem('edusynk_jwt_token') || localStorage.getItem('skillnexus_jwt_token') || '';
+      if (!token) return;
+      socket = new WebSocket(`${WS_BASE_URL}/ws/exchange/${encodeURIComponent(exchange.id)}?token=${encodeURIComponent(token)}`);
       wsRef.current = socket;
 
       socket.onopen = () => setWsConnected(true);
