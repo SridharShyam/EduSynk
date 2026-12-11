@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+from app.core.config import settings
 from app.api.v1.endpoints import auth, users, skills, search, synergy, exchanges, sessions, reviews, ai, exchange_ws, billing
 
 api_router = APIRouter()
@@ -21,5 +22,10 @@ async def health_check():
         "status": "ok",
         "engine": "FastAPI (Python 3.13)",
         "database": "MongoDB (WEBCRAFT)",
-        "version": "2.0.0"
+        "version": settings.VERSION,
+        "synergyConfigured": settings.SYNERGY_SEMANTIC_RECIPROCAL_POINTS > 0,
+        "billingConfigured": bool(
+            settings.STRIPE_SECRET_KEY
+            and not settings.STRIPE_SECRET_KEY.startswith("sk_test_placeholder")
+        ),
     }

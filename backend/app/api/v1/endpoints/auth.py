@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
@@ -22,6 +25,15 @@ class RegisterSchema(BaseModel):
 class LoginSchema(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1, max_length=128)
+
+
+class ForgotPasswordSchema(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordSchema(BaseModel):
+    token: str = Field(..., min_length=16, max_length=256)
+    newPassword: str = Field(..., min_length=8, max_length=128)
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -103,3 +115,46 @@ async def me(current_user: dict = Depends(get_current_user)):
     user_dict = fix_id(user)
     user_dict.pop("password", None)
     return {"success": True, "data": user_dict}
+
+
+@router.post("/forgot-password")
+async def forgot_password(payload: ForgotPasswordSchema):
+    db = get_database()
+    normalized_email = payload.email.strip().lower()
+    user = await db.users.find_one({"email": normalized_email})
+    if user:
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+        await db.password_resets.delete_many({"userId": user.get("userId")})
+        await db.password_resets.insert_one({
+            "tokenHash": token_hash,
+            "userId": user.get("userId"),
+            "email": normalized_email,
+            "expiresAt": expires_at,
+        })
+    return {
+        "success": True,
+        "message": "If an account exists for that email, a password reset token has been generated."
+    }
+
+
+@router.post("/reset-password")
+async def reset_password(payload: ResetPasswordSchema):
+    db = get_database()
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    now_utc = datetime.now(timezone.utc)
+    reset_record = await db.password_resets.find_one({
+        "tokenHash": token_hash,
+        "expiresAt": {"$gt": now_utc},
+    })
+    if not reset_record:
+        raise HTTPException(status_code=400, detail="Invalid or expired password reset token.")
+
+    hashed_pwd = get_password_hash(payload.newPassword)
+    await db.users.update_one(
+        {"userId": reset_record.get("userId")},
+        {"$set": {"password": hashed_pwd}},
+    )
+    await db.password_resets.delete_many({"userId": reset_record.get("userId")})
+    return {"success": True, "message": "Password updated successfully."}

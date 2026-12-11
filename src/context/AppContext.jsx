@@ -151,8 +151,13 @@ export const AppProvider = ({ children }) => {
     const idB = studentB?.userId || studentB?.id;
     if (!studentA || !studentB || idA === idB) return { score: 0, breakdown: [] };
 
-    let totalScore = 0;
-    const breakdown = [];
+    if (typeof studentB.synergyScore === 'number' && Array.isArray(studentB.synergyBreakdown)) {
+      return {
+        score: Math.min(100, Math.max(0, Math.round(studentB.synergyScore))),
+        isMutual: Boolean(studentB.isMutualSynergy),
+        breakdown: studentB.synergyBreakdown
+      };
+    }
 
     const resolveName = (id) =>
       (skills.find((s) => s.id === id || s.skillId === id)?.name || id || '').toLowerCase().trim();
@@ -172,47 +177,39 @@ export const AppProvider = ({ children }) => {
       studentA.learnSkills?.some((ls) => skillsMatch(ts.skillId, ls.skillId))
     );
 
+    const breakdown = [];
+    let structuralScore = 0;
+
     if (aTeachesB && bTeachesA) {
-      totalScore += 45;
-      breakdown.push({ label: 'Perfect 2-Way Skill Swap', points: 45, icon: 'repeat' });
+      structuralScore += 50;
+      breakdown.push({ label: '2-Way Skill Swap', points: 50, icon: 'repeat' });
     } else if (aTeachesB) {
-      totalScore += 25;
-      breakdown.push({ label: 'Teaches Skill You Want to Learn', points: 25, icon: 'book-open' });
+      structuralScore += 30;
+      breakdown.push({ label: 'Teaches Skill You Want to Learn', points: 30, icon: 'book-open' });
     } else if (bTeachesA) {
-      totalScore += 25;
-      breakdown.push({ label: 'Wants Skill You Teach', points: 25, icon: 'award' });
+      structuralScore += 30;
+      breakdown.push({ label: 'Wants Skill You Teach', points: 30, icon: 'award' });
     }
 
     if (studentA.availability === studentB.availability || studentA.availability === 'Flexible Schedule' || studentB.availability === 'Flexible Schedule') {
-      totalScore += 25;
+      structuralScore += 25;
       breakdown.push({ label: 'Compatible Schedule', points: 25, icon: 'calendar' });
-    } else {
-      totalScore += 10;
-      breakdown.push({ label: 'Partial Schedule Overlap', points: 10, icon: 'clock' });
     }
 
     if (studentA.preferredFormat === studentB.preferredFormat || studentA.preferredFormat === 'Hybrid' || studentB.preferredFormat === 'Hybrid') {
-      totalScore += 15;
+      structuralScore += 15;
       breakdown.push({ label: 'Matching Format Preference', points: 15, icon: 'video' });
-    } else {
-      totalScore += 5;
-      breakdown.push({ label: 'Format Adaptable', points: 5, icon: 'check' });
     }
 
-    const avgRep = ((studentA.reputationScore || 95) + (studentB.reputationScore || 95)) / 2;
-    if (avgRep >= 95) {
-      totalScore += 15;
-      breakdown.push({ label: 'High Peer Trust Badge', points: 15, icon: 'shield-check' });
-    } else if (avgRep >= 90) {
-      totalScore += 10;
-      breakdown.push({ label: 'Verified Peer Activity', points: 10, icon: 'check-circle' });
-    } else {
-      totalScore += 5;
-      breakdown.push({ label: 'Active Student Member', points: 5, icon: 'user-check' });
+    const avgRep = ((studentA.reputationScore || 0) + (studentB.reputationScore || 0)) / 2;
+    if (avgRep > 0) {
+      const trustPts = avgRep >= 90 ? 10 : 5;
+      structuralScore += trustPts;
+      breakdown.push({ label: 'Verified Peer Activity', points: trustPts, icon: 'shield-check' });
     }
 
     return {
-      score: Math.min(100, totalScore),
+      score: Math.min(100, structuralScore),
       isMutual: Boolean(aTeachesB && bTeachesA),
       breakdown
     };

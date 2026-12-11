@@ -1,5 +1,5 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
-const DEFAULT_TIMEOUT_MS = 10000;
+const API_BASE_URL = import.meta.env?.VITE_API_URL || 'http://localhost:5000/api/v1';
+const DEFAULT_TIMEOUT_MS = 25000;
 
 class ApiClient {
   static getAuthHeader() {
@@ -12,47 +12,62 @@ class ApiClient {
   }
 
   static async request(endpoint, options = {}) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs || DEFAULT_TIMEOUT_MS);
+    const method = (options.method || 'GET').toUpperCase();
+    const maxAttempts = method === 'GET' && options.retry !== false ? 2 : 1;
 
-    try {
-      const url = `${API_BASE_URL}${endpoint}`;
-      const headers = this.getAuthHeader();
-      const config = {
-        ...options,
-        signal: controller.signal,
-        headers: {
-          ...headers,
-          ...(options.headers || {})
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs || DEFAULT_TIMEOUT_MS);
+
+      try {
+        const url = `${API_BASE_URL}${endpoint}`;
+        const headers = this.getAuthHeader();
+        const config = {
+          ...options,
+          signal: controller.signal,
+          headers: {
+            ...headers,
+            ...(options.headers || {})
+          }
+        };
+
+        const response = await fetch(url, config);
+        const text = await response.text();
+        let json = {};
+        if (text) {
+          try {
+            json = JSON.parse(text);
+          } catch {
+            json = { detail: text };
+          }
         }
-      };
 
-      const response = await fetch(url, config);
-      const text = await response.text();
-      let json = {};
-      if (text) {
-        try {
-          json = JSON.parse(text);
-        } catch {
-          json = { detail: text };
+        if (!response.ok) {
+          const isTransientGateway = [502, 503, 504].includes(response.status);
+          if (isTransientGateway && attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 1200));
+            continue;
+          }
+          const errorMessage =
+            (typeof json.detail === 'string' ? json.detail : json.detail?.[0]?.msg) ||
+            json.message ||
+            `HTTP error ${response.status}`;
+          throw new Error(errorMessage);
         }
-      }
 
-      if (!response.ok) {
-        const errorMessage =
-          (typeof json.detail === 'string' ? json.detail : json.detail?.[0]?.msg) ||
-          json.message ||
-          `HTTP error ${response.status}`;
-        throw new Error(errorMessage);
+        return json.data;
+      } catch (err) {
+        const reason = err.name === 'AbortError' ? 'Request timed out' : err.message;
+        const canRetry = attempt < maxAttempts && (err.name === 'AbortError' || err.name === 'TypeError');
+        if (canRetry) {
+          await new Promise((r) => setTimeout(r, 1200));
+          continue;
+        }
+        console.warn(`[API Client Warning] Endpoint ${endpoint} request failed: ${reason}. Using reactive local state fallback.`);
+        throw new Error(reason);
+      } finally {
+        clearTimeout(timeoutId);
       }
-
-      return json.data;
-    } catch (err) {
-      const reason = err.name === 'AbortError' ? 'Request timed out' : err.message;
-      console.warn(`[API Client Warning] Endpoint ${endpoint} request failed: ${reason}. Using reactive local state fallback.`);
-      throw new Error(reason);
-    } finally {
-      clearTimeout(timeoutId);
     }
   }
 
@@ -68,6 +83,20 @@ class ApiClient {
     return await this.request('/auth/register', {
       method: 'POST',
       body: JSON.stringify(userData)
+    });
+  }
+
+  static async forgotPassword(email) {
+    return await this.request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email })
+    });
+  }
+
+  static async resetPassword(token, newPassword) {
+    return await this.request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, newPassword })
     });
   }
 
