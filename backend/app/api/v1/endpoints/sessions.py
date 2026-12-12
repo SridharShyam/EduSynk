@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+from app.core.security import get_current_user
 from app.repositories.base_repository import exchanges_repo, sessions_repo
 
 router = APIRouter()
@@ -18,14 +19,32 @@ class CreateSessionSchema(BaseModel):
 
 
 @router.get("")
-async def get_sessions(exchangeId: Optional[str] = None):
-    query = {"exchangeId": exchangeId} if exchangeId else None
+async def get_sessions(
+    exchangeId: Optional[str] = None,
+    current_user: dict = Depends(get_current_user),
+):
+    uid = current_user.get("userId")
+    if current_user.get("role") == "admin":
+        query = {"exchangeId": exchangeId} if exchangeId else None
+    else:
+        user_scope = {"$or": [{"hostId": uid}, {"attendeeId": uid}]}
+        query = {"$and": [{"exchangeId": exchangeId}, user_scope]} if exchangeId else user_scope
     sessions = await sessions_repo.find_many(query)
     return {"success": True, "results": len(sessions), "data": sessions}
 
 
 @router.post("")
-async def create_session(payload: CreateSessionSchema):
+async def create_session(
+    payload: CreateSessionSchema,
+    current_user: dict = Depends(get_current_user),
+):
+    uid = current_user.get("userId")
+    if current_user.get("role") != "admin" and uid not in (payload.hostId, payload.attendeeId):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only log sessions you participate in.",
+        )
+
     session_doc = {
         "sessionId": f"ses_{int(datetime.now(timezone.utc).timestamp())}",
         "exchangeId": payload.exchangeId,

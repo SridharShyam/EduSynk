@@ -9,7 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.core.config import settings
 from app.core.rate_limiter import SlidingWindowRateLimiter
 from app.services.synergy_service import SynergyEngine
-from app.api.v1.endpoints.billing import _verify_stripe_signature
+from app.api.v1.endpoints.billing import _verify_stripe_signature, _validate_redirect_url
+from fastapi import HTTPException
+import pytest
 
 
 def test_rate_limiter_enforces_limit_and_evicts_old_buckets():
@@ -84,3 +86,12 @@ def test_stripe_webhook_signature_verification():
     assert _verify_stripe_signature(payload, f"t={ts},v1={sig}", secret) is True
     assert _verify_stripe_signature(payload, f"t={ts},v1=bad_signature", secret) is False
     assert _verify_stripe_signature(payload, "", secret) is False
+
+
+def test_billing_redirect_url_allowlist():
+    allowed = _validate_redirect_url("http://localhost:3000/?billing=success")
+    assert allowed == "http://localhost:3000/?billing=success"
+
+    with pytest.raises(HTTPException) as exc:
+        _validate_redirect_url("https://evil.example.com/phish")
+    assert exc.value.status_code == 400

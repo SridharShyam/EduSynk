@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
+import logging
 import secrets
 from fastapi import APIRouter, HTTPException, Depends, status
+import httpx
 from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
 from urllib.parse import quote
@@ -133,6 +135,24 @@ async def forgot_password(payload: ForgotPasswordSchema):
             "email": normalized_email,
             "expiresAt": expires_at,
         })
+        if settings.RESEND_API_KEY:
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    await client.post(
+                        "https://api.resend.com/emails",
+                        headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
+                        json={
+                            "from": settings.EMAIL_FROM,
+                            "to": [normalized_email],
+                            "subject": "EduSynk Password Reset Token",
+                            "text": (
+                                "Use this token within 15 minutes to reset your EduSynk password:\n\n"
+                                f"{raw_token}\n"
+                            ),
+                        },
+                    )
+            except Exception as exc:
+                logging.getLogger("uvicorn").warning(f"Password reset email delivery failed: {exc}")
     return {
         "success": True,
         "message": "If an account exists for that email, a password reset token has been generated."

@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 from typing import Literal, Optional
+from urllib.parse import urlparse
 import uuid
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 import httpx
@@ -22,6 +23,16 @@ class CheckoutRequestSchema(BaseModel):
     hours: int = Field(1, ge=1, le=20)
     successUrl: str = Field("http://localhost:3000/?billing=success", max_length=300)
     cancelUrl: str = Field("http://localhost:3000/?billing=cancelled", max_length=300)
+
+
+def _validate_redirect_url(url: str) -> str:
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(status_code=400, detail="Invalid checkout redirect URL.")
+    origin = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+    if origin not in settings.ALLOWED_ORIGINS:
+        raise HTTPException(status_code=400, detail="Checkout redirect origin is not allowlisted.")
+    return url.strip()
 
 
 def _verify_stripe_signature(payload_bytes: bytes, sig_header: str, secret: str) -> bool:
@@ -57,6 +68,8 @@ async def create_checkout_session(
     current_user: dict = Depends(get_current_user),
 ):
     payer_id = current_user.get("userId")
+    safe_success_url = _validate_redirect_url(payload.successUrl)
+    safe_cancel_url = _validate_redirect_url(payload.cancelUrl)
     idem_key = (idempotency_key or uuid.uuid4().hex)[:128]
 
     # Idempotency check: return existing payment if key already processed
@@ -97,8 +110,8 @@ async def create_checkout_session(
                 headers={"Idempotency-Key": idem_key},
                 data={
                     "mode": "payment",
-                    "success_url": payload.successUrl,
-                    "cancel_url": payload.cancelUrl,
+                    "success_url": safe_success_url,
+                    "cancel_url": safe_cancel_url,
                     "line_items[0][price_data][currency]": "usd",
                     "line_items[0][price_data][unit_amount]": str(amount_cents),
                     "line_items[0][price_data][product_data][name]": description,

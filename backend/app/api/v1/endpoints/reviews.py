@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from app.core.security import get_current_user
 from app.repositories.base_repository import reviews_repo, users_repo
 
 router = APIRouter()
@@ -9,7 +10,7 @@ router = APIRouter()
 
 class CreateReviewSchema(BaseModel):
     exchangeId: str = Field(..., min_length=1, max_length=80)
-    reviewerId: str = Field(..., min_length=1, max_length=80)
+    reviewerId: Optional[str] = Field(None, max_length=80)
     revieweeId: str = Field(..., min_length=1, max_length=80)
     rating: int = Field(..., ge=1, le=5)
     comment: str = Field(..., min_length=1, max_length=1000)
@@ -25,13 +26,17 @@ async def get_reviews(revieweeId: Optional[str] = None):
 
 
 @router.post("")
-async def create_review(payload: CreateReviewSchema):
-    if payload.reviewerId == payload.revieweeId:
+async def create_review(
+    payload: CreateReviewSchema,
+    current_user: dict = Depends(get_current_user),
+):
+    reviewer_id = current_user.get("userId")
+    if reviewer_id == payload.revieweeId:
         raise HTTPException(status_code=400, detail="Cannot review yourself.")
 
     existing = await reviews_repo.find_one({
         "exchangeId": payload.exchangeId,
-        "reviewerId": payload.reviewerId,
+        "reviewerId": reviewer_id,
     })
     if existing:
         raise HTTPException(status_code=400, detail="You have already submitted a review for this skill exchange.")
@@ -39,7 +44,7 @@ async def create_review(payload: CreateReviewSchema):
     review_doc = {
         "reviewId": f"rev_{int(datetime.now(timezone.utc).timestamp())}",
         "exchangeId": payload.exchangeId,
-        "reviewerId": payload.reviewerId,
+        "reviewerId": reviewer_id,
         "revieweeId": payload.revieweeId,
         "rating": payload.rating,
         "comment": payload.comment,

@@ -27,6 +27,10 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: EduSynk <noreply@edusynk.app>
       - key: PLATFORM_FEE_BPS
         value: "1000"
       - key: PRO_MONTHLY_PRICE_CENTS

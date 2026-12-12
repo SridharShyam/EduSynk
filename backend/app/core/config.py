@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     PLATFORM_FEE_BPS: int = int(os.getenv("PLATFORM_FEE_BPS", 1000))  # 10.00% platform fee
     PRO_MONTHLY_PRICE_CENTS: int = int(os.getenv("PRO_MONTHLY_PRICE_CENTS", 500))  # $5.00/mo
 
+    # Transactional Email (Resend) for password reset
+    RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
+    EMAIL_FROM: str = os.getenv("EMAIL_FROM", "EduSynk <noreply@edusynk.app>")
+
     # Synergy Matching Formula Parameters & Weights (externalized via .env)
     SYNERGY_SEMANTIC_RECIPROCAL_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_RECIPROCAL_POINTS") or 0)
     SYNERGY_SEMANTIC_PARTIAL_POINTS: int = int(os.getenv("SYNERGY_SEMANTIC_PARTIAL_POINTS") or 0)
